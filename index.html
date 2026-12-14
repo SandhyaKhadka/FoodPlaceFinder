@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en" style="height: auto; min-height: 100%;">
+<head>
+    <!-- deployed https://inspiring-pasca-4b801b.netlify.app/index.html -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Food Place Finder</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <link rel="manifest" href="/manifest.json">
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("/sw.js");
+        });
+      }
+    </script>
+</head>
+
+<body class="bg-gray-50" x-data="foodApp()">
+    
+    <div style="max-width:480px; margin:0 auto; position:relative;">
+        <!-- SEARCH PAGE -->
+        <div x-show="currentScreen === 'search'" class="pb-20">
+
+            <div class="bg-gradient-to-r from-orange-500 to-red-500 text-white px-4 py-6 rounded-b-3xl shadow-lg" style="text-align: center;">
+                <h1 class="text-2xl font-bold mb-1">Food Place Finder</h1>
+                <p class="text-orange-100 text-sm">Find places saved by Sandhya</p>
+            </div>
+
+            <div class="px-4 py-6 space-y-4">
+
+                <h2 class="text-lg font-semibold text-gray-800 mb-4">Filter Places</h2>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Location</label>
+                    <select x-model="filters.location" @change="handleSelectNew('location')" class="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl focus:ring-orange-500">
+                        <option value="">All Locations</option>
+                        <template x-for="loc in masterData.locations">
+                            <option :value="loc" x-text="loc"></option>
+                        </template>
+                        <option value="__add_new">Add new location…</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Food Category</label>
+                    <select x-model="filters.foodCategory" @change="handleSelectNew('foodCategory')" class="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl focus:ring-orange-500">
+                        <option value="">All Categories</option>
+                        <template x-for="cat in masterData.foodCategories">
+                            <option :value="cat" x-text="cat"></option>
+                        </template>
+                        <option value="__add_new">Add new food category…</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Tag</label>
+                    <select x-model="filters.tag" @change="handleSelectNew('tag')" class="w-full px-4 py-3 bg-white border border-gray-300 rounded-xl focus:ring-orange-500">
+                        <option value="">All Tags</option>
+                        <template x-for="tag in masterData.tags">
+                            <option :value="tag" x-text="tag"></option>
+                        </template>
+                        <option value="__add_new">Add new tag…</option>
+                    </select>
+                </div>
+
+                <div class="flex justify-center pt-2">
+                    <button @click="goToResults()" class="w-40 bg-gradient-to-r from-orange-500 to-red-500 text-white py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl">
+                        <i class="fas fa-search mr-2"></i>Search
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- RESULTS PAGE -->
+        <div x-show="currentScreen === 'results'" class="pb-20">
+
+            <div class="bg-white px-4 py-4 border-b flex items-center gap-3">
+                <button @click="currentScreen='search'" class="text-gray-600 text-xl">
+                    <i class="fas fa-arrow-left"></i>
+                </button>
+                <h2 class="text-lg font-bold text-gray-800" x-text="filteredPlaces.length + ' places found'"></h2>
+            </div>
+
+            <div class="px-4 py-4 space-y-3">
+                <div x-show="filteredPlaces.length > 1">
+                    <button @click="goToRandom()" class="w-full bg-purple-500 text-white py-3 rounded-xl font-semibold shadow hover:bg-purple-600">
+                        Randomize
+                    </button>
+                </div>
+
+                <template x-for="place in filteredPlaces" :key="place.name">
+                    <div class="relative bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                        <h3 class="font-bold text-gray-800 text-lg mb-1" x-text="place.name"></h3>
+                        <p class="text-gray-600 text-sm mb-3">
+                            <i class="fas fa-map-marker-alt text-orange-500 mr-1"></i>
+                            <template x-if="place.mapUrl">
+                                <a :href="place.mapUrl" target="_blank">
+                                    <span x-text="place.location"></span>
+                                </a>
+                            </template>
+                            <template x-if="!place.mapUrl">
+                                <span x-text="place.location" @click="showToast('No map link available')"></span>
+                            </template>
+                        </p>
+                        <div class="flex flex-wrap gap-2 mb-3">
+                            <template x-for="food in place.foods">
+                                <span class="bg-orange-50 text-orange-700 px-3 py-1 rounded-lg text-xs font-medium" x-text="food.name + ' • ' + food.category"></span>
+                            </template>
+                        </div>
+                        <span x-show="place.tag" class="inline-block bg-purple-100 text-purple-700 px-3 py-1 rounded-full text-xs font-semibold" x-text="place.tag"></span>
+                        <div class="absolute bottom-3 right-3 flex gap-3">
+                            <button
+                                @click.stop="editPlace(place)"
+                                class="text-gray-400 hover:text-blue-500 transition"
+                                title="Edit">
+                                <i class="fas fa-pen"></i>
+                            </button>
+
+                            <button
+                                @click.stop="deletePlace(place)"
+                                class="text-gray-400 hover:text-red-500 transition"
+                                title="Delete">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- RANDOM PAGE -->
+        <div x-show="currentScreen === 'random'" class="pb-20">
+
+            <div class="bg-white px-4 py-4 border-b flex items-center gap-3">
+                <button @click="currentScreen='results'" class="text-gray-600 text-xl">
+                    <i class="fas fa-arrow-left"></i>
+                </button>
+                <h2 class="text-lg font-bold text-gray-800">Can't choose? Maybe try</h2>
+            </div>
+
+            <div class="px-4 py-6">
+                <div class="bg-gradient-to-br from-purple-500 to-pink-500 rounded-2xl p-5 text-white shadow-lg">
+                    <h3 class="font-bold text-2xl mb-1" x-text="randomPick.name"></h3>
+                    <p class="text-purple-100 text-sm mb-2">
+                        <i class="fas fa-map-marker-alt mr-1"></i>
+                        <template x-if="randomPick.mapUrl">
+                            <a :href="randomPick.mapUrl" target="_blank">
+                                <span x-text="randomPick.location"></span>
+                            </a>
+                        </template>
+                        <template x-if="!randomPick.mapUrl">
+                            <span x-text="randomPick.location" @click="showToast('No map link available')"></span>
+                        </template>
+                    </p>
+                    <div class="flex flex-wrap gap-2 mb-2">
+                        <template x-for="food in randomPick.foods">
+                            <span class="bg-white/20 px-2 py-1 rounded-lg text-xs" x-text="food.name + ' (' + food.category + ')'"></span>
+                        </template>
+                    </div>
+                    <span x-show="randomPick.tag" class="bg-yellow-400 text-purple-900 px-3 py-1 rounded-full text-xs font-semibold" x-text="randomPick.tag"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ADD NEW PLACE PAGE -->
+        <div x-show="currentScreen === 'add'" class="pb-20">
+
+            <div class="bg-gradient-to-r from-green-500 to-teal-500 text-white px-4 py-6 rounded-b-3xl shadow-lg">
+                <h1 class="text-2xl font-bold">Add New Place</h1>
+            </div>
+
+            <div class="px-4 py-6 space-y-4">
+
+                <div>
+                    <label class="block text-sm font-medium mb-2">Place Name *</label>
+                    <input type="text" x-model="newPlace.name" class="w-full px-4 py-3 bg-white border rounded-xl">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium mb-2">Location *</label>
+                    <select x-model="newPlace.location" @change="handleAddSelect('location')" class="w-full px-4 py-3 bg-white border rounded-xl">
+                        <option value="">Select location</option>
+                        <template x-for="loc in masterData.locations">
+                            <option :value="loc" x-text="loc"></option>
+                        </template>
+                        <option value="__add_new">Add new location…</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium mb-2">Food Items (up to 3)</label>
+                    <template x-for="(food, index) in newPlace.foods">
+                        <div class="mb-3 p-3 bg-gray-50 rounded-xl">
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-sm font-medium" x-text="'Food Item ' + (index + 1)"></span>
+                                <button @click="newPlace.foods.splice(index,1)" class="text-red-500">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                            <input type="text" x-model="food.name" placeholder="Food name" class="w-full px-3 py-2 mb-2 bg-white border rounded-lg">
+                            <select x-model="food.category" @change="handleAddSelectFoodCategory(index)" class="w-full px-3 py-2 bg-white border rounded-lg">
+                                <option value="">Select category</option>
+                                <template x-for="cat in masterData.foodCategories">
+                                    <option :value="cat" x-text="cat"></option>
+                                </template>
+                                <option value="__add_new">Add new category…</option>
+                            </select>
+                        </div>
+                    </template>
+
+                    <button x-show="newPlace.foods.length < 3" @click="newPlace.foods.push({name:'',category:''})" class="w-full py-2 border-2 border-dashed border-gray-300 rounded-xl text-gray-600">
+                        <i class="fas fa-plus mr-2"></i>Add Food Item
+                    </button>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium mb-2">Tag (optional)</label>
+                    <select x-model="newPlace.tag" @change="handleAddSelect('tag')" class="w-full px-4 py-3 bg-white border rounded-xl">
+                        <option value="">Select tag</option>
+                        <template x-for="tag in masterData.tags">
+                            <option :value="tag" x-text="tag"></option>
+                        </template>
+                        <option value="__add_new">Add new tag…</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium mb-2">Map URL (optional)</label>
+                    <input type="text" x-model="newPlace.mapUrl" class="w-full px-4 py-3 bg-white border rounded-xl">
+                </div>
+
+                <button @click="savePlace()" class="w-full bg-gradient-to-r from-green-500 to-teal-500 text-white py-4 rounded-xl font-semibold shadow-lg">
+                    <i class="fas fa-save mr-2"></i>Save Place
+                </button>
+
+            </div>
+        </div>
+
+        <!-- EDIT PLACE-->
+        <div x-show="currentScreen === 'edit'" class="pb-20">
+
+            <div class="bg-white px-4 py-4 border-b flex items-center gap-3">
+                <button @click="currentScreen='results'"
+                        class="text-gray-600 text-xl">
+                    <i class="fas fa-arrow-left"></i>
+                </button>
+
+                <h2 class="text-lg font-bold text-gray-800"
+                    x-text="'Back to Results page'">
+                </h2>
+            </div>
+
+            <div class="bg-gradient-to-r from-blue-500 to-indigo-500 text-white px-4 py-6 rounded-b-3xl shadow-lg">
+                <h1 class="text-2xl font-bold">Edit Place</h1>
+            </div>
+
+            <div class="px-4 py-6 space-y-4">
+
+                <div>
+                    <label class="block text-sm font-medium mb-2">Place Name *</label>
+                    <input type="text" x-model="editPlaceData.name"
+                        class="w-full px-4 py-3 bg-white border rounded-xl">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium mb-2">Location *</label>
+                    <select x-model="editPlaceData.location"
+                            @change="handleAddSelect('location')"
+                            class="w-full px-4 py-3 bg-white border rounded-xl">
+                        <option value="">Select location</option>
+                        <template x-for="loc in masterData.locations">
+                            <option :value="loc" x-text="loc"></option>
+                        </template>
+                        <option value="__add_new">Add new location…</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium mb-2">Food Items (up to 3)</label>
+
+                    <template x-for="(food, index) in editPlaceData.foods">
+                        <div class="mb-3 p-3 bg-gray-50 rounded-xl">
+                            <div class="flex justify-between items-center mb-2">
+                                <span class="text-sm font-medium"
+                                    x-text="'Food Item ' + (index + 1)"></span>
+                                <button @click="editPlaceData.foods.splice(index,1)"
+                                        class="text-red-500">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+
+                            <input type="text" x-model="food.name"
+                                placeholder="Food name"
+                                class="w-full px-3 py-2 mb-2 bg-white border rounded-lg">
+
+                            <select x-model="food.category"
+                                    @change="handleAddSelectFoodCategory(index)"
+                                    class="w-full px-3 py-2 bg-white border rounded-lg">
+                                <option value="">Select category</option>
+                                <template x-for="cat in masterData.foodCategories">
+                                    <option :value="cat" x-text="cat"></option>
+                                </template>
+                                <option value="__add_new">Add new category…</option>
+                            </select>
+                        </div>
+                    </template>
+
+                    <button x-show="editPlaceData.foods.length < 3"
+                            @click="editPlaceData.foods.push({ name:'', category:'' })"
+                            class="w-full py-2 border-2 border-dashed border-gray-300 rounded-xl text-gray-600">
+                        <i class="fas fa-plus mr-2"></i>Add Food Item
+                    </button>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium mb-2">Tag (optional)</label>
+                    <select x-model="editPlaceData.tag"
+                            @change="handleAddSelect('tag')"
+                            class="w-full px-4 py-3 bg-white border rounded-xl">
+                        <option value="">Select tag</option>
+                        <template x-for="tag in masterData.tags">
+                            <option :value="tag" x-text="tag"></option>
+                        </template>
+                        <option value="__add_new">Add new tag…</option>
+                    </select>
+                </div>
+
+                 <div>
+                    <label class="block text-sm font-medium mb-2">Map URL (optional)</label>
+                    <input type="text" x-model="editPlaceData.mapUrl"
+                        class="w-full px-4 py-3 bg-white border rounded-xl">
+                </div>
+
+                <button @click="updatePlace()"
+                        class="w-full bg-gradient-to-r from-blue-500 to-indigo-500 text-white py-4 rounded-xl font-semibold shadow-lg">
+                    <i class="fas fa-save mr-2"></i>Update Place
+                </button>
+
+            </div>
+        </div>
+
+        <!-- MASTER DATA PAGE -->
+        <div x-show="currentScreen === 'master'" class="pb-20">
+
+            <div class="bg-gradient-to-r from-blue-500 to-indigo-500 text-white px-4 py-6 rounded-b-3xl shadow-lg">
+                <h1 class="text-2xl font-bold">Master Data</h1>
+            </div>
+
+            <div class="px-4 py-6 space-y-6">
+
+                <div class="bg-white rounded-2xl p-4 shadow-md">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="font-bold text-gray-800 flex items-center">
+                            <i class="fas fa-map-marker-alt text-blue-500 mr-2"></i>Locations
+                        </h3>
+                        <button @click="openModal('location')" class="text-blue-500">
+                            <i class="fas fa-plus-circle text-xl"></i>
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <template x-for="loc in masterData.locations">
+                            <span class="bg-blue-50 text-blue-700 px-3 py-1 rounded-lg text-sm flex items-center gap-2">
+                                <span x-text="loc"></span>
+                                <button @click="deleteMasterItem('locations',loc)" class="text-red-500">
+                                    <i class="fas fa-times text-xs"></i>
+                                </button>
+                            </span>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-4 shadow-md">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="font-bold text-gray-800 flex items-center">
+                            <i class="fas fa-utensils text-orange-500 mr-2"></i>Food Categories
+                        </h3>
+                        <button @click="openModal('foodCategory')" class="text-orange-500">
+                            <i class="fas fa-plus-circle text-xl"></i>
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <template x-for="cat in masterData.foodCategories">
+                            <span class="bg-orange-50 text-orange-700 px-3 py-1 rounded-lg text-sm flex items-center gap-2">
+                                <span x-text="cat"></span>
+                                <button @click="deleteMasterItem('foodCategories',cat)" class="text-red-500">
+                                    <i class="fas fa-times text-xs"></i>
+                                </button>
+                            </span>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-4 shadow-md">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="font-bold text-gray-800 flex items-center">
+                            <i class="fas fa-tag text-purple-500 mr-2"></i>Tags
+                        </h3>
+                        <button @click="openModal('tag')" class="text-purple-500">
+                            <i class="fas fa-plus-circle text-xl"></i>
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <template x-for="tag in masterData.tags">
+                            <span class="bg-purple-50 text-purple-700 px-3 py-1 rounded-lg text-sm flex items-center gap-2">
+                                <span x-text="tag"></span>
+                                <button @click="deleteMasterItem('tags',tag)" class="text-red-500">
+                                    <i class="fas fa-times text-xs"></i>
+                                </button>
+                            </span>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL -->
+        <div x-show="showModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" x-cloak>
+            <div class="bg-white rounded-xl p-6 w-full max-w-sm" @click.away="showModal=false">
+                <h3 class="text-xl font-bold mb-4" x-text="'Add ' + modalTypeName"></h3>
+                <input type="text" x-model="modalInput" class="w-full px-4 py-3 border rounded-xl mb-4">
+                <div class="flex gap-3">
+                    <button @click="showModal=false" class="flex-1 py-3 bg-gray-200 rounded-xl">Cancel</button>
+                    <button @click="addMasterItem()" class="flex-1 py-3 bg-blue-500 text-white rounded-xl">Add</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- CONFIRMATION MODAL -->
+        <div x-show="showConfirmModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" x-cloak>
+            <div class="bg-white rounded-xl p-6 w-full max-w-sm" @click.away="showConfirmModal=false">
+                <h3 class="text-xl font-bold mb-4" x-text="confirmMessage"></h3>
+                <div class="flex gap-3">
+                    <button @click="resolveConfirm(false)" class="flex-1 py-3 bg-gray-200 rounded-xl">No</button>
+                    <button @click="resolveConfirm(true)" class="flex-1 py-3 bg-blue-500 text-white rounded-xl">Yes</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- PROCESSING SCREEN -->
+        <div
+            x-show="isProcessing"
+            x-transition.opacity
+            class="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
+
+            <div class="bg-white p-6 rounded-2xl shadow-xl flex items-center gap-3">
+                <i class="fas fa-circle-notch fa-spin text-blue-500 text-2xl"></i>
+                <span class="font-medium text-gray-700">Please Wait...</span>
+            </div>
+        </div>
+
+        <!-- BOTTOM NAV -->
+        <div class="fixed bottom-0 left-1/2 transform -translate-x-1/2 w-full max-w-[480px] bg-white border-t px-4 py-3 flex justify-around z-40">
+            <button @click="currentScreen='search'" :class="currentScreen==='search'?'text-orange-500':'text-gray-400'" class="flex flex-col items-center">
+                <i class="fas fa-home text-xl"></i><span class="text-xs font-medium">Search</span>
+            </button>
+            <button @click="currentScreen='add'" :class="currentScreen==='add'?'text-green-500':'text-gray-400'" class="flex flex-col items-center">
+                <i class="fas fa-plus-circle text-xl"></i><span class="text-xs font-medium">Add</span>
+            </button>
+            <button @click="currentScreen='master'" :class="currentScreen==='master'?'text-blue-500':'text-gray-400'" class="flex flex-col items-center">
+                <i class="fas fa-database text-xl"></i><span class="text-xs font-medium">Master</span>
+            </button>
+        </div>
+    </div>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="firebaseConfig.js"></script>
+<script>
+
+    // firebaseConfig value moved to firebaseConfig.js
+    // const firebaseConfig = {
+    //     apiKey: "...",
+    //     authDomain: "...",
+    //     projectId: "...",
+    // };
+    
+    if (typeof firebaseConfig === 'undefined') {
+        document.body.innerHTML = '';
+        document.body.style.background = '#fff';
+        showToast('Database connection failed. Please add authorization credentials in environment variables.', 10000);
+        throw new Error('Firebase configuration missing');
+    }
+
+    try {
+        firebase.initializeApp(firebaseConfig);
+    } catch (error) {
+        document.body.innerHTML = '';
+        document.body.style.background = '#fff';
+        showToast('Firebase initialization failed.', 10000);
+        throw error;
+    }
+
+    const db = firebase.firestore();
+
+    function showToast(message, duration = 2000) {
+        const toast = document.createElement('div');
+        toast.textContent = message;
+        toast.style.position = 'fixed';
+        toast.style.top = '50%';
+        toast.style.left = '50%';
+        toast.style.transform = 'translate(-50%, -50%)';
+        toast.style.background = '#333';
+        toast.style.color = '#fff';
+        toast.style.padding = '14px 22px';
+        toast.style.borderRadius = '10px';
+        toast.style.fontSize = '14px';
+        toast.style.textAlign = 'center';
+        toast.style.maxWidth = '80%';
+        toast.style.zIndex = 9999;
+        toast.style.fontFamily = 'sans-serif';
+        document.body.appendChild(toast);
+
+        setTimeout(() => toast.remove(), duration);
+    }
+
+    function foodApp() {
+        return {
+            currentScreen: 'search',
+            showModal: false,
+            showConfirmModal: false,
+            modalType: '',
+            modalTypeName: '',
+            modalInput: '',
+            filteredPlaces: [],
+            confirmMessage: '',
+            resolveConfirm: null,   
+            randomPick: null,
+            isProcessing: true,
+    
+            masterData: { locations: [], foodCategories: [], tags: [] },
+            places: [],
+            filters: { location:'', foodCategory:'', tag:'' },
+            newPlace: { name:'', location:'', foods:[{name:'',category:''}], tag:'', mapUrl:'' },
+        
+            async init() {
+              try {
+                let firstLoadCount = 0;
+                const totalSnapshots = 4;
+
+                const checkDone = () => {
+                    firstLoadCount++;
+                    if (firstLoadCount === totalSnapshots) {
+                        this.isProcessing = false;
+                    }
+                };
+
+                db.collection('locations').onSnapshot(snapshot => {
+                  this.masterData.locations = snapshot.docs.map(doc => doc.data().name);
+                  checkDone();
+                });
+        
+                db.collection('foodCategories').onSnapshot(snapshot => {
+                  this.masterData.foodCategories = snapshot.docs.map(doc => doc.data().name);
+                  checkDone();
+                });
+        
+                db.collection('tags').onSnapshot(snapshot => {
+                  this.masterData.tags = snapshot.docs.map(doc => doc.data().name);
+                  checkDone();
+                });
+        
+                db.collection('places').onSnapshot(snapshot => {
+                  this.places = snapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                  }));
+                  checkDone();
+                });
+              } catch (error) {
+                console.error('Error loading data:', error);
+              }
+            },
+    
+            goToResults() {
+              this.filteredPlaces = this.places.filter(place => {
+                if (this.filters.location && place.location !== this.filters.location) return false;
+                if (this.filters.foodCategory) {
+                  if (!place.foods.some(f => f.category === this.filters.foodCategory)) return false;
+                }
+                if (this.filters.tag && place.tag !== this.filters.tag) return false;
+                if (this.filters.mapUrl && place.mapUrl !== this.filters.mapUrl) return false;
+                return true;
+              });
+              this.currentScreen = 'results';
+            },
+        
+            goToRandom() {
+              const i = Math.floor(Math.random() * this.filteredPlaces.length);
+              this.randomPick = this.filteredPlaces[i];
+              this.currentScreen = 'random';
+            },
+        
+            handleSelectNew(type) {
+              if (this.filters[type] === '__add_new') {
+                this.openModal(type);
+                this.filters[type] = '';
+              }
+            },
+        
+            handleAddSelect(type) {
+              if (this.newPlace[type] === '__add_new') {
+                this.openModal(type);
+                this.newPlace[type] = '';
+              }
+            },
+        
+            handleAddSelectFoodCategory(index) {
+              if (this.newPlace.foods[index].category === '__add_new') {
+                this.openModal('foodCategory');
+                this.newPlace.foods[index].category = '';
+              }
+            },
+        
+            openModal(type) {
+              this.modalType = type;
+              this.modalTypeName =
+                type === 'foodCategory'
+                  ? 'Food Category'
+                  : type.charAt(0).toUpperCase() + type.slice(1);
+              this.modalInput = '';
+              this.showModal = true;
+            },
+
+            showConfirm(message) {
+                return new Promise((resolve) => {
+                    this.confirmMessage = message;
+                    this.showConfirmModal = true;
+                    this.resolveConfirm = (value) => {
+                    this.showConfirmModal = false;
+                    resolve(value);
+                    };
+                });
+            },
+        
+            async addMasterItem() {
+                if (!this.modalInput.trim()) return;
+
+                const value = this.modalInput.trim();
+
+                let collectionName = '';
+                if (this.modalType === 'category') collectionName = 'categories';
+                else if (this.modalType === 'foodCategory') collectionName = 'foodCategories';
+                else collectionName = this.modalType + 's';
+
+                try {
+                    await db.collection(collectionName).add({ name: value });
+
+                    if (this.masterData[collectionName]) {
+                    this.masterData[collectionName].push(value);
+                    }
+
+                    showToast(`Added new ${this.modalType}: ${value}`);
+                } catch (error) {
+                    console.error(`Error adding ${this.modalType}:`, error);
+                    showToast(`Failed to add new ${this.modalType}`);
+                    return;
+                }
+
+                this.showModal = false;
+                this.modalInput = '';
+            },
+
+            async deleteMasterItem(type, item) {
+                const confirmed = await this.showConfirm(`Are you sure you want to delete "${item}"?`);
+                if (!confirmed) return;
+
+                try {
+                    // Check if the item is used in "places"
+                    const placesSnapshot = await db.collection('places').get();
+                    let isUsed = false;
+
+                    placesSnapshot.forEach(doc => {
+                    const place = doc.data();
+
+                    if (type === 'locations' && place.location === item) isUsed = true;
+                    else if (type === 'foodCategories' && place.foods.some(f => f.category === item)) isUsed = true;
+                    else if (type === 'tags' && place.tag === item) isUsed = true;
+                    });
+
+                    if (isUsed) {
+                    showToast(`Cannot delete "${item}" — it is used in places`);
+                    return;
+                    }
+
+                    const snapshot = await db.collection(type).where('name', '==', item).get();
+                    snapshot.forEach(doc => doc.ref.delete());
+                    showToast(`"${item}" deleted successfully!`);
+
+                } catch (error) {
+                    console.error('Error deleting item:', error);
+                    showToast('Failed to delete item');
+                }
+            },
+        
+            async savePlace() {
+              if (!this.newPlace.name || !this.newPlace.location) {
+                alert('Please fill required fields');
+                return;
+              }
+        
+              const validFoods = this.newPlace.foods.filter(
+                f => f.name && f.category
+              );
+        
+              if (validFoods.length === 0) {
+                alert('Add at least one food with category');
+                return;
+              }
+        
+              const placeData = {
+                name: this.newPlace.name,
+                location: this.newPlace.location,
+                foods: validFoods,
+                tag: this.newPlace.tag || '',
+                mapUrl: this.newPlace.mapUrl || ''
+              };
+        
+              try {
+                await db.collection('places').add(placeData);
+                showToast(`"${this.newPlace.name}" added successfully!`);
+        
+                this.newPlace = {
+                  name: '',
+                  location: '',
+                  foods: [{ name:'', category:'' }],
+                  tag: '',
+                  mapUrl: ''
+                };
+        
+                this.currentScreen = 'search';
+              } catch (error) {
+                console.error('Error saving place:', error);
+                alert('Failed to save place.');
+              }
+            },
+
+            async editPlace(place) {
+                this.editPlaceData = JSON.parse(JSON.stringify(place));
+                this.currentScreen = 'edit';
+            },
+
+            async updatePlace() {
+                if (this.isProcessing) return;
+                if (!this.editPlaceData.name || !this.editPlaceData.location) {
+                    showToast('Please fill required fields');
+                    return;
+                }
+                this.isProcessing = true;
+
+                try {
+                    await db
+                        .collection('places')
+                        .doc(this.editPlaceData.id)
+                        .update({
+                            name: this.editPlaceData.name,
+                            location: this.editPlaceData.location,
+                            foods: this.editPlaceData.foods,
+                            tag: this.editPlaceData.tag || '',
+                            mapUrl: this.editPlaceData.mapUrl || ''
+                        });
+                
+                    // to update local data as well
+
+                    this.currentScreen = 'search';
+                    showToast(`"${this.editPlaceData.name}" updated successfully!`);
+                } catch (error) {
+                    console.error('Error updating place:', error);
+                    showToast('Failed to update place');
+                } finally {
+                    this.isProcessing = false;
+                }
+            },
+
+            async deletePlace(place) {
+                const confirmed = await this.showConfirm(
+                    `Are you sure you want to delete "${place.name}"?`
+                );
+                if (!confirmed) return;
+
+                try {
+                    if (place.id) {
+                        await db.collection('places').doc(place.id).delete();
+                    } else {
+                        // Fallback: find by name
+                        const snapshot = await db
+                            .collection('places')
+                            .where('name', '==', place.name)
+                            .get();
+
+                        snapshot.forEach(doc => doc.ref.delete());
+                    }
+                    this.places = this.places.filter(p => p !== place);
+                    this.currentScreen = 'search';
+                    showToast(`"${place.name}" deleted successfully!`);
+                } catch (error) {
+                    console.error('Error deleting place:', error);
+                    showToast('Failed to delete place');
+                }
+            }
+          }
+        }
+</script>
+<script>
+  const app = foodApp();
+
+  (async () => {
+    await app.init();
+  })();
+</script>
+</body>
+</html>
