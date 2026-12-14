@@ -1,0 +1,3 @@
+[build]
+  command = "node generateNetlifyFirebaseConfig.js"
+  publish = "."
